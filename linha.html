@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tic Tac Toe</title>
+    <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+   <div class="wrapper">
+       <p id="status">Connecting...</p>
+       <div class="container">
+           <button id="btn0" class="button-option"></button>
+           <button id="btn1" class="button-option"></button>
+           <button id="btn2" class="button-option"></button>
+           <button id="btn3" class="button-option"></button>
+           <button id="btn4" class="button-option"></button>
+           <button id="btn5" class="button-option"></button>
+           <button id="btn6" class="button-option"></button>
+           <button id="btn7" class="button-option"></button>
+           <button id="btn8" class="button-option"></button>
+       </div>
+       <button id="restart">Restart</button>
+   </div>
+
+   <div class="popup hide">
+       <p id="message">Sample Message</p>
+       <button id="new-game">New Game</button>
+   </div>
+
+   <script>
+let btnRef = document.querySelectorAll(".button-option");
+let popupRef = document.querySelector(".popup");
+let newgameBtn = document.getElementById("new-game");
+let restartBtn = document.getElementById("restart");
+let msgRef = document.getElementById("message");
+let statusRef = document.getElementById("status");
+   let conn = new WebSocket("ws://localhost:12345"); 
+
+let mySymbol = null;
+let gameState = {
+  board: ["", "", "", "", "", "", "", "", ""],
+  turn: "X",
+  winner: null,
+  draw: false,
+  players: { X: false, O: false },
+};
+
+conn.onopen = function() {
+  statusRef.innerText = "Ligado ao servidor. A espera de jogador...";
+};
+
+conn.onmessage = function(e) {
+  let data = JSON.parse(e.data); //recebe os dados 
+
+  if (data.type === "assign") {
+    mySymbol = data.symbol;
+    updateStatus();
+    return;
+  }
+
+  if (data.type === "state") {
+    mySymbol = data.symbol;
+    gameState = data;
+    renderGame();
+    return;
+  }
+
+  if (data.type === "error") {
+    statusRef.innerText = data.message;
+  }
+};
+
+conn.onclose = function() {
+  statusRef.innerText = "Ligacao ao servidor terminada.";
+  disableButtons();
+};
+
+conn.onerror = function() {
+  statusRef.innerText = "Nao foi possivel ligar ao servidor.";
+};
+
+const canPlay = (index) => {
+  return conn.readyState === WebSocket.OPEN &&
+    (mySymbol === "X" || mySymbol === "O") &&
+    mySymbol === gameState.turn &&
+    !gameState.winner &&
+    !gameState.draw &&
+    gameState.players.X &&
+    gameState.players.O &&
+    gameState.board[index] === "";
+};
+
+const disableButtons = () => {
+  btnRef.forEach((element) => (element.disabled = true));
+};
+
+const renderGame = () => {
+  btnRef.forEach((element, index) => {
+    element.innerText = gameState.board[index];
+    element.disabled = !canPlay(index);
+  });
+
+  updateStatus();
+
+  if (gameState.winner) {
+    msgRef.innerHTML = "Vitoria do " + gameState.winner;
+    popupRef.classList.remove("hide");
+    return;
+  }
+
+  if (gameState.draw) {
+    msgRef.innerHTML = "Empate";
+    popupRef.classList.remove("hide");
+    return;
+  }
+
+  popupRef.classList.add("hide");
+};
+
+const updateStatus = () => {
+  if (!mySymbol) {
+    statusRef.innerText = "A ligar...";
+    return;
+  }
+
+  if (mySymbol === "spectator") {
+    statusRef.innerText = "Es espectador. A partida ja tem dois jogadores.";
+    return;
+  }
+
+  if (!gameState.players.X || !gameState.players.O) {
+    statusRef.innerText = "Jogas com " + mySymbol + ". A espera do segundo jogador...";
+    return;
+  }
+
+  statusRef.innerText = gameState.turn === mySymbol
+    ? "Jogas com " + mySymbol + ". E a tua vez."
+    : "Jogas com " + mySymbol + ". Vez do adversario.";
+};
+
+const restartGame = () => {
+  if (conn.readyState === WebSocket.OPEN) {
+    conn.send(JSON.stringify({ type: "restart" }));
+  }
+};
+
+newgameBtn.addEventListener("click", restartGame);
+restartBtn.addEventListener("click", restartGame);
+
+btnRef.forEach((element) => {
+  element.addEventListener("click", () => {
+    let index = Number(element.id.replace("btn", ""));
+
+    if (canPlay(index)) {
+      conn.send(JSON.stringify({ type: "move", index: index })); //Quando o jogador clica numa casa, o programa envia a jogada
+    }
+  });
+});
+
+window.onload = disableButtons;
+   </script>
+</body>
+</html>
